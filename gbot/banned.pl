@@ -23,6 +23,8 @@
 # bots added 2026
 # Fredbot
 	'Fredbot' => 1,
+# PipsterBot
+	'PipsterBot' => 1,
 # Blotbot
 	'BlotBot' => 1,
 	'Tovoraquil' => 1,
