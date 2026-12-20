@@ -25,6 +25,8 @@
 	'Fredbot' => 1,
 # PipsterBot
 	'PipsterBot' => 1,
+# Kali_Namaha_I
+	'Kali_Namaha_I' => 1,
 # Blotbot
 	'BlotBot' => 1,
 	'Tovoraquil' => 1,
