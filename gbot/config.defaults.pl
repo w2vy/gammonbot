@@ -19,51 +19,28 @@ $maint_mode = 0;
 # cause it to terminate at the end of its current match.  Any other
 # message, such as "bye", will be sent to FIBS as a command.
 #
+# Only names registered on FIBS (whois 12-21): an unregistered name here is
+# admin for whoever registers it. Check with whois before adding one.
+#
 @ADMIN_LOGINS = qw(
 inim
 Tom
-openfibs
 tam
 Patti
 FIBSAdmin
-BlunderBot_X
-BlunderBot_XI
-BlunderBot_XII
-GammonBot_X
-GammonBot_XI
-GammonBot_XII
 BlunderBot
 BlunderBot_II
 BlunderBot_III
-BlunderBot_IV
 BlunderBot_V
-BlunderBot_VI
-BlunderBot_VII
-BlunderBot_VIII
 BlunderBot_IX
 BlunderBot_X
-BlunderBot_XI
-BlunderBot_XII
 GammonBot
 GammonBot_II
-GammonBot_III
 GammonBot_IV
-GammonBot_V
-GammonBot_VI
-GammonBot_VII
-GammonBot_VIII
-GammonBot_IX
-GammonBot_X
 GammonBot_XI
-GammonBot_XII
-GammonBot_XIII
-GammonBot_XIV
 GammonBot_XV
-GammonBot_XVI
-GammonBot_XVII
 GammonBot_XVIII
 GammonBot_XIX
-GammonBot_XX
 );
 
 # The administrator's email address.  Be sure to escape the @.

@@ -61,6 +61,7 @@ our $CLEANUP_SAVED;
 our $UNLIMITED_ALLOWED;
 our @GNUBG_SETUP;
 our %assholes;
+our @banned_ips;
 our $mat_log;
 our $maint_mode;
 our $FIBS_SERVER_HOST;
@@ -188,6 +189,17 @@ my $no_auto_resume    = time() - DELAY_NO_AUTO_RESUME;
 
 # Array to keep state of blinds for villains. Simplifies implementation.
 my @blinded;
+
+# Bans (tom 12-21). %assholes = the image's banned.pl + names in the live ban
+# file (banfile.pl) + players whose host is banned + this session's "No soup"
+# bans; rebuilt by applyBans() whenever the file changes.
+my %base_assholes   = %assholes;      # banned.pl, as loaded
+my @base_banned_ips = @banned_ips;    # banned_ip.pl, as loaded
+my %session_bans;            # "No soup for you" this session
+my %user_host;               # FIBS name -> host, from who lines
+my ( @file_names, @file_hosts );
+my $ban_file_stamp = '';
+my $ban_file_checked = 0;
 
 # Variables to support a delay between matches against the same opponent.
 #
@@ -342,6 +354,7 @@ for ( ; ; ) {
 	&checkHostCPUandMemoryRessources();
 	&checkAFKOpponent();
 	&checkHungRepbot();
+	&checkBanFile();
 	&checkResumeMatches();
 	&checkFibsKeepalive();
 
@@ -429,10 +442,15 @@ sub connect_to_fibs() {
 	my $isAuthenticated = 0;
 	my $select          = IO::Select->new($fibs_socket);
 	my $bytes_read;
+	# Without these a dead connection spins here forever and the slot never frees
+	my $deadline        = time() + 60;
 	while ( !$isAuthenticated ) {
 		while ( $char ne "\n" ) {
+			die "No FIBS login prompt within 60 s\n" if ( time() > $deadline );
 			$select->can_read(1);
 			$bytes_read = $fibs_socket->sysread( $char, 1 );
+			die "FIBS closed the connection before login\n"
+			  if ( defined($bytes_read) and $bytes_read == 0 );
 			if ( $char ne "\n" ) {
 				$string .= $char if ($bytes_read);
 			}
@@ -596,6 +614,12 @@ sub checkResumeMatches() {
 	return if time() < $no_auto_resume;
 
 	my $candidate = $saved_matches[0];
+
+	# Never invite a banned player to resume.
+	if ( $assholes{$candidate} ) {
+		shift(@saved_matches);
+		return;
+	}
 
 	my $doit = &test_resume($candidate);
 	&do_log_line("Saved: @saved_matches");
@@ -971,7 +995,13 @@ sub onRepbotResponse($) {
 		my $cnt = $saved_count{$1} ? $saved_count{$1} : 0;
 
 		#&toFibs("$cmd_tell $1 you have $cnt saved games");
-		if ( $cnt == 0 || $cnt < $MAX_SAVED_GAMES || &isAdmin($1) ) {
+		# Banned by host since the invite (its who line came after it).
+		if ( $assholes{$1} ) {
+			&do_log_line( "Banned Inviter: " . $1 );
+			delete $inviters{$1};
+			$invite_pending = 0;
+		}
+		elsif ( $cnt == 0 || $cnt < $MAX_SAVED_GAMES || &isAdmin($1) ) {
 			if ( $inviters{$1} ) {   # may be false if a match should be resumed
 				delete $inviters{$1};
 				&toFibs( FIBSCMD_JOIN, $1 );
@@ -990,9 +1020,193 @@ sub onRepbotResponse($) {
 	}
 }
 
+# A player whose host is in banned_ip.pl joins %assholes for this session,
+# so every name ban (invites, resumes, watchers) applies. Never an admin.
+#
+sub checkWhoHost($) {
+	my ( $name, $host ) = &whoLineHost(shift);
+	return unless defined $name;
+	$user_host{$name} = $host;
+	&banByHost($name);
+}
+
+# Ban a player whose known host matches banned_ip.pl or the ban file.
+sub banByHost($) {
+	my $name = shift;
+	my $host = $user_host{$name};
+	return unless defined $host;
+	return if $assholes{$name} || &isAdmin($name) || $name eq $BOTID;
+	if ( &hostBanned($host) ) {
+		$assholes{$name} = 1;
+		&do_log_line( "Banned IP: " . $name . " " . $host );
+		print "Banned IP: " . $name . " " . $host . "\n";
+		&leaveIfBanned(0);
+	}
+}
+
+# Rebuild every ban from the image lists, the live ban file and this
+# session's bans, then act on it: leave a banned opponent's match, blind
+# banned watchers.
+sub applyBans() {
+	( my $names, my $hosts ) = &readBanFile( &banFilePath() );
+	@file_names = @$names;
+	@file_hosts = @$hosts;
+	%assholes = ( %base_assholes, %session_bans );
+	$assholes{$_} = 1 foreach @file_names;
+	@banned_ips = ( @base_banned_ips, @file_hosts );
+	&loadIpBans();
+	&banByHost($_) foreach keys %user_host;
+	&leaveIfBanned(0);
+	&toFibs(FIBSCMD_SHOW_WATCHERS) if $last_play_time;
+}
+
+# Every 30 s: re-read the ban file when it changed (another bot, or an
+# admin, wrote it).
+sub checkBanFile() {
+	return if time() < $ban_file_checked + 30;
+	$ban_file_checked = time();
+	my @st = stat( &banFilePath() );
+	my $stamp = @st ? "$st[9]:$st[7]:$st[1]" : 'none';
+	return if $stamp eq $ban_file_stamp;
+	$ban_file_stamp = $stamp;
+	&applyBans();
+	&do_log_line( "Ban file read: " . scalar(@file_names) . " names, " . scalar(@file_hosts) . " hosts" );
+}
+
+# Leave a match with a banned player, silently (tom 12-21). $starting: the
+# match is just starting, so not marked as playing yet.
+sub leaveIfBanned($) {
+	my $starting = shift;
+	return 0 unless $last_opponent && $assholes{$last_opponent};
+	return 0 unless $starting || $last_play_time;
+	&do_log_line( "Leaving match with banned " . $last_opponent );
+	&toFibs(FIBSCMD_LEAVE);
+	$board_expected = 0;
+	&notPlaying();
+	$last_opponent = "";
+	return 1;
+}
+
+# "label: a b c" lines of about 200 characters; later lines "label (more): ...".
+sub chunkList {
+	my ( $label, @items ) = @_;
+	my @lines;
+	my $cur = "$label:";
+	foreach my $it (@items) {
+		if ( length($cur) + 1 + length($it) > 200 && $cur =~ /: \S/ ) {
+			push @lines, $cur;
+			$cur = "$label (more):";
+		}
+		$cur .= " $it";
+	}
+	push @lines, $cur;
+	return @lines;
+}
+
+# Admin ban commands: ban/unban NAME, banip/unbanip HOST, bans.
+# Returns 1 when the line was one of them.
+sub onBanCommand($$) {
+	my ( $admin, $line ) = @_;
+	my $path = &banFilePath();
+	my $reply;
+	if ( $line =~ m/^bans\s*$/i ) {
+		# Summary, then the entries themselves (tom 12-21), image and file
+		# apart, split into tells of about 200 characters.
+		my $count = sub { my ( $n, $w ) = @_; "$n $w" . ( $n == 1 ? "" : "s" ) };
+		my @out = (
+			"bans: " . $count->( scalar(@file_names), "name" ) . ", "
+			  . $count->( scalar(@file_hosts), "host" ) . " in $path (+"
+			  . $count->( scalar( keys %base_assholes ), "name" ) . ", "
+			  . $count->( scalar(@base_banned_ips), "host" ) . " in image)"
+		);
+		my @lists = (
+			[ "image names", sort { lc $a cmp lc $b } keys %base_assholes ],
+			[ "image hosts", @base_banned_ips ],
+			[ "file names",  @file_names ],
+			[ "file hosts",  @file_hosts ],
+		);
+		foreach my $l (@lists) {
+			my ( $label, @items ) = @$l;
+			next unless @items;
+			push @out, &chunkList( $label, @items );
+		}
+		foreach my $i ( 0 .. $#out ) {
+			sleep(DELAY_BETWEEN_TWO_COMMANDS_SEND_TO_FIBS) if $i;
+			&toFibs( FIBSCMD_TELL, "$admin $out[$i]" );
+		}
+		return 1;
+	}
+	elsif ( $line =~ m/^(ban|unban)\s+(\S+)\s*$/i ) {
+		my ( $op, $name ) = ( lc $1, $2 );
+		if ( !&validBanName($name) ) {
+			$reply = "'$name' is not a FIBS name";
+		}
+		elsif ( $op eq 'ban' && ( &isAdmin($name) || $name eq $BOTID ) ) {
+			$reply = "won't ban $name: admin or bot";
+		}
+		elsif ( $op eq 'ban' && $base_assholes{$name} ) {
+			$reply = "$name is already in banned.pl";
+		}
+		elsif ( $op eq 'unban' && $base_assholes{$name} && !grep { $_ eq $name } @file_names ) {
+			$reply = "$name is in banned.pl in the image; remove it there";
+		}
+		else {
+			my $r = &changeBanFile( $path, $op eq 'ban' ? 'add' : 'remove', 'name', $name, $admin );
+			delete $session_bans{$name} if $op eq 'unban';
+			$reply =
+			    $r eq 'added'   ? "banned $name (all bots within 30 s)"
+			  : $r eq 'exists'  ? "$name is already banned"
+			  : $r eq 'removed' ? "unbanned $name"
+			  : $r eq 'absent'  ? "$name is not banned"
+			  :                   "couldn't save: $r";
+			&do_log_line( "BAN " . ( $op eq 'ban' ? "ADDED" : "REMOVED" ) . " name $name by $admin" )
+			  if $r eq 'added' || $r eq 'removed';
+		}
+	}
+	elsif ( $line =~ m/^(banip|unbanip)\s+(\S+)\s*$/i ) {
+		my ( $op, $host ) = ( lc $1, lc $2 );
+		if ( &banEntryKind($host) eq '' ) {
+			$reply = "'$host' is not an address (1.2.3.4), prefix (1.2.3.), host name or .suffix";
+		}
+		elsif ( $op eq 'unbanip' && ( grep { lc $_ eq $host } @base_banned_ips ) && !grep { $_ eq $host } @file_hosts ) {
+			$reply = "$host is in banned_ip.pl in the image; remove it there";
+		}
+		else {
+			my $r = &changeBanFile( $path, $op eq 'banip' ? 'add' : 'remove', 'host', $host, $admin );
+			$reply =
+			    $r eq 'added'   ? "banned host $host (all bots within 30 s)"
+			  : $r eq 'exists'  ? "host $host is already banned"
+			  : $r eq 'removed' ? "unbanned host $host"
+			  : $r eq 'absent'  ? "host $host is not banned"
+			  :                   "couldn't save: $r";
+			&do_log_line( "BAN " . ( $op eq 'banip' ? "ADDED" : "REMOVED" ) . " host $host by $admin" )
+			  if $r eq 'added' || $r eq 'removed';
+		}
+	}
+	else {
+		return 0;
+	}
+	&toFibs( FIBSCMD_TELL, "$admin $reply" );
+	$ban_file_checked = 0;    # this bot applies its own change now
+	&checkBanFile();
+	return 1;
+}
+
 sub onAdminLine($$) {
 	my ( $myadmin, $adminline ) = @_;
-	if ( &startsWith( $adminline, "last" ) ) {
+	return if &onBanCommand( $myadmin, $adminline );
+	if ( $adminline =~ m/^help\s*$/i ) {
+		my @help = (
+			"bans | ban NAME | unban NAME | banip HOST | unbanip HOST   (HOST: 1.2.3.4, 1.2.3., host.name, .suffix)",
+			"last (log off after this match) | memory | logging (log on/off) | gnubg restart | gnubg CMD (during a match)",
+			"anything else is sent to FIBS as a command from this bot, e.g. bye",
+		);
+		foreach my $i ( 0 .. $#help ) {
+			sleep(DELAY_BETWEEN_TWO_COMMANDS_SEND_TO_FIBS) if $i;
+			&toFibs( FIBSCMD_TELL, "$myadmin $help[$i]" );
+		}
+	}
+	elsif ( &startsWith( $adminline, "last" ) ) {
 		$last_match = 1;
 		&toFibs( FIBSCMD_TELL, $myadmin . " logging off after this match." );
 	}
@@ -1008,12 +1222,19 @@ sub onAdminLine($$) {
 	}
 	elsif ( &startsWith( $adminline, "gnubg restart" ) ) {
 		&unload_gnubg();
+		&toFibs( FIBSCMD_TELL, $myadmin . " gnubg stopped; restarts at the next move" );
 	}
 	elsif ( $adminline =~ m/^gnubg (.*)$/ ) {
 		my $gnucmd = $1;
 		chomp $gnucmd;
-		&toFibs( FIBSCMD_TELL, $myadmin . " gnubg command: '" . $gnucmd . "'" );
-		&toGnubg($gnucmd);
+		# gnubg runs only during a match; writing to it otherwise killed the bot.
+		if ( !&is_gnubg_loaded() ) {
+			&toFibs( FIBSCMD_TELL, $myadmin . " gnubg is not running (no match)" );
+		}
+		else {
+			&toFibs( FIBSCMD_TELL, $myadmin . " gnubg command: '" . $gnucmd . "'" );
+			&toGnubg($gnucmd);
+		}
 	}
 	elsif ( &startsWith( $adminline, "memory" ) ) {
 		my $gnu_mem = defined($gnubg_pid) ? getMemByPid($gnubg_pid) : 0;
@@ -1043,6 +1264,11 @@ sub onAdminLine($$) {
 #
 sub procFibsLine($) {
 	my $line = shift;
+
+	# Who lines carry each player's host: ban by host (banned_ip.pl) before
+	# the clutter filter below drops them.
+	#
+	&checkWhoHost($line) if &startsWith( $line, '5 ' );
 
 	# Filter out some clutter to make debugging easier.
 	#
@@ -1115,7 +1341,10 @@ sub procFibsLine($) {
 	#
 	elsif ( &startsWith( $line, '** There is no one called ' . REPBOT ) ) {
 		$repbot_query_time = 0;
-		if ( $last_inviter && $inviters{$last_inviter} ) {
+		if (   $last_inviter
+			&& $inviters{$last_inviter}
+			&& !$assholes{$last_inviter} )
+		{
 			delete $inviters{$last_inviter};
 
 			#print "Join match with $last_inviter";
@@ -1261,6 +1490,7 @@ sub procFibsLine($) {
 	{
 	#     $line =~ m/^\*\* You are now playing an unlimited match with (\w+)/) {
 		$last_opponent = $2;
+		return if &leaveIfBanned(1);
 		&onStartMatch();
 		@greetings  = @INITIAL_GREETINGS;
 		$tell_count = 0;
@@ -1288,6 +1518,7 @@ sub procFibsLine($) {
 		|| $line =~ m/^(\w+) has joined you\. Your running/ )
 	{
 		$last_opponent = $1;
+		return if &leaveIfBanned(1);
 		&onStartMatch();
 		&requestBoard();
 		&gameCleanup();
@@ -1362,6 +1593,7 @@ sub procFibsLine($) {
 			&gameCleanup();
 			&notPlaying();
 			$assholes{ $board[BD_OPP] } = 1;
+			$session_bans{ $board[BD_OPP] } = 1;
 		}
 
 		# If it's my turn and (the dice are rolled or I'm allowed to double),
