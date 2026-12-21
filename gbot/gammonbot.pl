@@ -61,6 +61,7 @@ our $CLEANUP_SAVED;
 our $UNLIMITED_ALLOWED;
 our @GNUBG_SETUP;
 our %assholes;
+our @banned_ips;
 our $mat_log;
 our $maint_mode;
 our $FIBS_SERVER_HOST;
@@ -976,7 +977,13 @@ sub onRepbotResponse($) {
 		my $cnt = $saved_count{$1} ? $saved_count{$1} : 0;
 
 		#&toFibs("$cmd_tell $1 you have $cnt saved games");
-		if ( $cnt == 0 || $cnt < $MAX_SAVED_GAMES || &isAdmin($1) ) {
+		# Banned by host since the invite (its who line came after it).
+		if ( $assholes{$1} ) {
+			&do_log_line( "Banned Inviter: " . $1 );
+			delete $inviters{$1};
+			$invite_pending = 0;
+		}
+		elsif ( $cnt == 0 || $cnt < $MAX_SAVED_GAMES || &isAdmin($1) ) {
 			if ( $inviters{$1} ) {   # may be false if a match should be resumed
 				delete $inviters{$1};
 				&toFibs( FIBSCMD_JOIN, $1 );
@@ -992,6 +999,20 @@ sub onRepbotResponse($) {
 	else {
 		&do_log_line(
 			REPBOT . " said '" . $repline . " which I do not understand." );
+	}
+}
+
+# A player whose host is in banned_ip.pl joins %assholes for this session,
+# so every name ban (invites, resumes, watchers) applies. Never an admin.
+#
+sub checkWhoHost($) {
+	my ( $name, $host ) = &whoLineHost(shift);
+	return unless defined $name;
+	return if $assholes{$name} || &isAdmin($name) || $name eq $BOTID;
+	if ( &hostBanned($host) ) {
+		$assholes{$name} = 1;
+		&do_log_line( "Banned IP: " . $name . " " . $host );
+		print "Banned IP: " . $name . " " . $host . "\n";
 	}
 }
 
@@ -1048,6 +1069,11 @@ sub onAdminLine($$) {
 #
 sub procFibsLine($) {
 	my $line = shift;
+
+	# Who lines carry each player's host: ban by host (banned_ip.pl) before
+	# the clutter filter below drops them.
+	#
+	&checkWhoHost($line) if &startsWith( $line, '5 ' );
 
 	# Filter out some clutter to make debugging easier.
 	#
@@ -1120,7 +1146,10 @@ sub procFibsLine($) {
 	#
 	elsif ( &startsWith( $line, '** There is no one called ' . REPBOT ) ) {
 		$repbot_query_time = 0;
-		if ( $last_inviter && $inviters{$last_inviter} ) {
+		if (   $last_inviter
+			&& $inviters{$last_inviter}
+			&& !$assholes{$last_inviter} )
+		{
 			delete $inviters{$last_inviter};
 
 			#print "Join match with $last_inviter";
