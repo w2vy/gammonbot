@@ -23,5 +23,7 @@ if ($BOTID =~ m/^BlunderBot/ ) {
 }
 
 require "banned.pl";
+require "banned_ip.pl";
+require "ipban.pl";
 
 return 1;
