@@ -13,6 +13,17 @@ my $OCTET = qr/(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)/;
 my ( %ban_ip, @ban_prefix, %ban_host, @ban_suffix );
 my $ban_loaded = 0;
 
+# The kind of a host entry: ip, prefix, suffix, host, or '' when it is none.
+sub banEntryKind($) {
+	my $e = lc( defined $_[0] ? $_[0] : '' );
+	$e =~ s/^\s+|\s+$//g;
+	return 'ip'     if $e =~ /^$OCTET(?:\.$OCTET){3}$/;
+	return 'prefix' if $e =~ /^(?:$OCTET\.){1,3}$/;
+	return 'suffix' if $e =~ /^\.[a-z0-9-]+(?:\.[a-z0-9-]+)+$/;
+	return 'host'   if $e =~ /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/ && $e =~ /[a-z]/;
+	return '';
+}
+
 # Sort the entries by kind once; anything else is reported and ignored.
 sub loadIpBans() {
 	( %ban_ip, @ban_prefix, %ban_host, @ban_suffix ) = ();
@@ -21,21 +32,12 @@ sub loadIpBans() {
 		my $e = lc( defined $raw ? $raw : '' );
 		$e =~ s/^\s+|\s+$//g;
 		next if $e eq '';
-		if ( $e =~ /^$OCTET(?:\.$OCTET){3}$/ ) {
-			$ban_ip{$e} = 1;
-		}
-		elsif ( $e =~ /^(?:$OCTET\.){1,3}$/ ) {
-			push @ban_prefix, $e;
-		}
-		elsif ( $e =~ /^\.[a-z0-9-]+(?:\.[a-z0-9-]+)+$/ ) {
-			push @ban_suffix, $e;
-		}
-		elsif ( $e =~ /^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/ && $e =~ /[a-z]/ ) {
-			$ban_host{$e} = 1;
-		}
-		else {
-			push @bad, $raw;
-		}
+		my $kind = banEntryKind($e);
+		if    ( $kind eq 'ip' )     { $ban_ip{$e} = 1; }
+		elsif ( $kind eq 'prefix' ) { push @ban_prefix, $e; }
+		elsif ( $kind eq 'suffix' ) { push @ban_suffix, $e; }
+		elsif ( $kind eq 'host' )   { $ban_host{$e} = 1; }
+		else                        { push @bad, $raw; }
 	}
 	$ban_loaded = 1;
 	print "banned_ip.pl: ignored entry '$_'\n" foreach @bad;
