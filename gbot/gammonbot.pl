@@ -1087,6 +1087,22 @@ sub leaveIfBanned($) {
 	return 1;
 }
 
+# "label: a b c" lines of about 200 characters; later lines "label (more): ...".
+sub chunkList {
+	my ( $label, @items ) = @_;
+	my @lines;
+	my $cur = "$label:";
+	foreach my $it (@items) {
+		if ( length($cur) + 1 + length($it) > 200 && $cur =~ /: \S/ ) {
+			push @lines, $cur;
+			$cur = "$label (more):";
+		}
+		$cur .= " $it";
+	}
+	push @lines, $cur;
+	return @lines;
+}
+
 # Admin ban commands: ban/unban NAME, banip/unbanip HOST, bans.
 # Returns 1 when the line was one of them.
 sub onBanCommand($$) {
@@ -1094,11 +1110,31 @@ sub onBanCommand($$) {
 	my $path = &banFilePath();
 	my $reply;
 	if ( $line =~ m/^bans\s*$/i ) {
+		# Summary, then the entries themselves (tom 12-21), image and file
+		# apart, split into tells of about 200 characters.
 		my $count = sub { my ( $n, $w ) = @_; "$n $w" . ( $n == 1 ? "" : "s" ) };
-		$reply = "bans: " . $count->( scalar(@file_names), "name" ) . ", "
-		  . $count->( scalar(@file_hosts), "host" ) . " in $path (+"
-		  . $count->( scalar( keys %base_assholes ), "name" ) . ", "
-		  . $count->( scalar(@base_banned_ips), "host" ) . " in image)";
+		my @out = (
+			"bans: " . $count->( scalar(@file_names), "name" ) . ", "
+			  . $count->( scalar(@file_hosts), "host" ) . " in $path (+"
+			  . $count->( scalar( keys %base_assholes ), "name" ) . ", "
+			  . $count->( scalar(@base_banned_ips), "host" ) . " in image)"
+		);
+		my @lists = (
+			[ "image names", sort { lc $a cmp lc $b } keys %base_assholes ],
+			[ "image hosts", @base_banned_ips ],
+			[ "file names",  @file_names ],
+			[ "file hosts",  @file_hosts ],
+		);
+		foreach my $l (@lists) {
+			my ( $label, @items ) = @$l;
+			next unless @items;
+			push @out, &chunkList( $label, @items );
+		}
+		foreach my $i ( 0 .. $#out ) {
+			sleep(DELAY_BETWEEN_TWO_COMMANDS_SEND_TO_FIBS) if $i;
+			&toFibs( FIBSCMD_TELL, "$admin $out[$i]" );
+		}
+		return 1;
 	}
 	elsif ( $line =~ m/^(ban|unban)\s+(\S+)\s*$/i ) {
 		my ( $op, $name ) = ( lc $1, $2 );
