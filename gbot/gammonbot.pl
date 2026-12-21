@@ -1195,7 +1195,18 @@ sub onBanCommand($$) {
 sub onAdminLine($$) {
 	my ( $myadmin, $adminline ) = @_;
 	return if &onBanCommand( $myadmin, $adminline );
-	if ( &startsWith( $adminline, "last" ) ) {
+	if ( $adminline =~ m/^help\s*$/i ) {
+		my @help = (
+			"bans | ban NAME | unban NAME | banip HOST | unbanip HOST   (HOST: 1.2.3.4, 1.2.3., host.name, .suffix)",
+			"last (log off after this match) | memory | logging (log on/off) | gnubg restart | gnubg CMD (during a match)",
+			"anything else is sent to FIBS as a command from this bot, e.g. bye",
+		);
+		foreach my $i ( 0 .. $#help ) {
+			sleep(DELAY_BETWEEN_TWO_COMMANDS_SEND_TO_FIBS) if $i;
+			&toFibs( FIBSCMD_TELL, "$myadmin $help[$i]" );
+		}
+	}
+	elsif ( &startsWith( $adminline, "last" ) ) {
 		$last_match = 1;
 		&toFibs( FIBSCMD_TELL, $myadmin . " logging off after this match." );
 	}
@@ -1211,12 +1222,19 @@ sub onAdminLine($$) {
 	}
 	elsif ( &startsWith( $adminline, "gnubg restart" ) ) {
 		&unload_gnubg();
+		&toFibs( FIBSCMD_TELL, $myadmin . " gnubg stopped; restarts at the next move" );
 	}
 	elsif ( $adminline =~ m/^gnubg (.*)$/ ) {
 		my $gnucmd = $1;
 		chomp $gnucmd;
-		&toFibs( FIBSCMD_TELL, $myadmin . " gnubg command: '" . $gnucmd . "'" );
-		&toGnubg($gnucmd);
+		# gnubg runs only during a match; writing to it otherwise killed the bot.
+		if ( !&is_gnubg_loaded() ) {
+			&toFibs( FIBSCMD_TELL, $myadmin . " gnubg is not running (no match)" );
+		}
+		else {
+			&toFibs( FIBSCMD_TELL, $myadmin . " gnubg command: '" . $gnucmd . "'" );
+			&toGnubg($gnucmd);
+		}
 	}
 	elsif ( &startsWith( $adminline, "memory" ) ) {
 		my $gnu_mem = defined($gnubg_pid) ? getMemByPid($gnubg_pid) : 0;
