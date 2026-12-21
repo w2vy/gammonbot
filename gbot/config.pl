@@ -25,5 +25,6 @@ if ($BOTID =~ m/^BlunderBot/ ) {
 require "banned.pl";
 require "banned_ip.pl";
 require "ipban.pl";
+require "banfile.pl";
 
 return 1;
