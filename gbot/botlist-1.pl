@@ -15,15 +15,9 @@ $LOCK_NAME = "botLock";
 $DEBUG = 0;
 
 @BOT_NAMES = qw(
-BlunderBot_XI
-BlunderBot_VI
 BlunderBot_III
 BlunderBot_X
-GammonBot_V
-GammonBot_VII
 GammonBot
-GammonBot_XII
-GammonBot_XVI
 );
 
 #######################################################################
