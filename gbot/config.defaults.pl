@@ -25,6 +25,7 @@ $maint_mode = 0;
 @ADMIN_LOGINS = qw(
 inim
 Tom
+tam
 Patti
 FIBSAdmin
 BlunderBot
