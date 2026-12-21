@@ -16,43 +16,18 @@ $DEBUG = 0;
 
 @BOT_NAMES = qw(
 BlunderBot_X
-BlunderBot_XI
-BlunderBot_XII
-GammonBot_X
 GammonBot_XI
-GammonBot_XII
 BlunderBot
 BlunderBot_II
 BlunderBot_III
-BlunderBot_IV
 BlunderBot_V
-BlunderBot_VI
-BlunderBot_VII
-BlunderBot_VIII
 BlunderBot_IX
-BlunderBot_X
-BlunderBot_XI
-BlunderBot_XII
 GammonBot
 GammonBot_II
-GammonBot_III
 GammonBot_IV
-GammonBot_V
-GammonBot_VI
-GammonBot_VII
-GammonBot_VIII
-GammonBot_IX
-GammonBot_X
-GammonBot_XI
-GammonBot_XII
-GammonBot_XIII
-GammonBot_XIV
 GammonBot_XV
-GammonBot_XVI
-GammonBot_XVII
 GammonBot_XVIII
 GammonBot_XIX
-GammonBot_XX
 );
 
 #######################################################################

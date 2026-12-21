@@ -223,6 +223,17 @@ sub who_bot() {
 					log_str("Found " . $botname . "\n");
 					return $botname;
 				}
+				# who: <n> <flags> <name> ... FIBS completes a shortened name:
+				# rawwho BlunderBot_II answers with BlunderBot_III when only
+				# that one is online, so a who line for ANOTHER name = offline.
+				if ( $line =~ m/^who:\s+\d+\s+\S+\s+(\S+)/ ) {
+					if ( $1 eq $botname ) {
+						$isLooking = 0; # online
+						last;
+					}
+					log_str("Found " . $botname . " (FIBS answered " . $1 . ")\n");
+					return $botname;
+				}
 				if ( index($line, $botname . " ") ne -1 ) {
 					$isLooking = 0; # online
 					last;

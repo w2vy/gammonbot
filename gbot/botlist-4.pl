@@ -16,14 +16,8 @@ $DEBUG = 0;
 
 @BOT_NAMES = qw(
 GammonBot_XI
-BlunderBot_VI
 GammonBot
-GammonBot_VIII
-GammonBot_IX
-GammonBot_X
 GammonBot_XIX
-GammonBot_XIII
-GammonBot_XIV
 GammonBot_XVIII
 );
 
