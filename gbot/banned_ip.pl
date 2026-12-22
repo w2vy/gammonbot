@@ -16,8 +16,18 @@
 # A banned player is added to %assholes (banned.pl) for this session.
 #
 @banned_ips = (
-# testing
-#	'203.0.113.7',
+# Hindu Gods operator
+'fctnnbsc38w-142-162-17-41.dhcp-dynamic.fibreop.nb.bellaliant.net',
+# bot_lupib_r
+'143.58.211.15.bcube.co.uk',
+# PipsterBot
+'static.144.0.119.168.clients.your-server.de',
+# Oystein & Chris
+'vmi3030803.contaboserver.net',
+# MonteCarlo
+'246.234.223.199.bc.googleusercontent.com',
+# bonehead
+'slc1.xzibition.com'
 );
 
 #######################################################################
