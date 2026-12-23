@@ -25,8 +25,11 @@
 	'PipsterBot' => 1,
 # Hindu Gods operator
 	'Ganesh_I' => 1,
+	'Ganesh_II' => 1,
 	'Kali_Namaha_I' => 1,
+	'Kali_Namaha_II' => 1,
 	'Saraswati_I' => 1,
+	'Saraswati_II' => 1,
 # Blotbot
 	'BlotBot' => 1,
 	'Tovoraquil' => 1,
