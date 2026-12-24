@@ -18,6 +18,7 @@
 @banned_ips = (
 # Hindu Gods operator
 'fctnnbsc38w-142-162-17-41.dhcp-dynamic.fibreop.nb.bellaliant.net',
+'static-198-44-157-219.cust.tzulo.com',
 # bot_lupib_r
 '143.58.211.15.bcube.co.uk',
 # PipsterBot
@@ -27,7 +28,9 @@
 # MonteCarlo
 '246.234.223.199.bc.googleusercontent.com',
 # bonehead
-'slc1.xzibition.com'
+'slc1.xzibition.com',
+# VirtueBot
+'sophsoft.com'
 );
 
 #######################################################################

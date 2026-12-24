@@ -30,6 +30,7 @@
 	'Kali_Namaha_II' => 1,
 	'Saraswati_I' => 1,
 	'Saraswati_II' => 1,
+	'IHeartFIBS' => 1,
 # Blotbot
 	'BlotBot' => 1,
 	'Tovoraquil' => 1,
@@ -45,6 +46,12 @@
 	'PureTDiii' => 1,
 # Amarganth
 	'NiceRollerBot' => 1,
+# VirtueBot
+	'Virtue_one_bot' => 1,
+	'Virtue_one_deep_bot' => 1,
+# Bots from Amarganth's list (not sure if they are still active)
+	'JanusBlot_BOT' => 1,
+	'pipbg' => 1,
 );
 
 #######################################################################
